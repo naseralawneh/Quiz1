@@ -2,38 +2,41 @@ package com.naserhalloum.userlistapp
 
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
-import android.widget.Button
+import android.os.SystemClock
+import android.view.View
 import android.widget.Toast
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.android.volley.Request
 import com.android.volley.toolbox.JsonArrayRequest
 import com.android.volley.toolbox.Volley
+import com.naserhalloum.userlistapp.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var recyclerView: RecyclerView
-    private lateinit var btnFetch: Button
+    private lateinit var binding: ActivityMainBinding
     private val userList = ArrayList<User>()
+    private lateinit var adapter: UserAdapter
+    private val minSpinnerMs = 600L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
-        recyclerView = findViewById(R.id.recyclerView)
-        btnFetch = findViewById(R.id.btnFetch)
-        recyclerView.layoutManager = LinearLayoutManager(this)
+        adapter = UserAdapter(userList)
+        binding.recyclerView.layoutManager = LinearLayoutManager(this)
+        binding.recyclerView.adapter = adapter
 
-        btnFetch.setOnClickListener {
-            fetchUsers()
-        }
+        binding.btnFetch.setOnClickListener { fetchUsers() }
     }
 
     private fun fetchUsers() {
         val url = "https://jsonplaceholder.typicode.com/users"
+        val start = SystemClock.elapsedRealtime()
+        binding.progressBar.visibility = View.VISIBLE
+        binding.btnFetch.isEnabled = false
 
-        val requestQueue = Volley.newRequestQueue(this)
-        val jsonArrayRequest = JsonArrayRequest(
+        val request = JsonArrayRequest(
             Request.Method.GET, url, null,
             { response ->
                 userList.clear()
@@ -44,12 +47,25 @@ class MainActivity : AppCompatActivity() {
                     val phone = obj.getString("phone")
                     userList.add(User(name, email, phone))
                 }
-                recyclerView.adapter = UserAdapter(userList)
+                adapter.notifyDataSetChanged()
+                val elapsed = SystemClock.elapsedRealtime() - start
+                val remaining = (minSpinnerMs - elapsed).coerceAtLeast(0)
+                binding.progressBar.postDelayed({
+                    binding.progressBar.visibility = View.GONE
+                    binding.btnFetch.isEnabled = true
+                }, remaining)
             },
-            { error ->
-                Toast.makeText(this, "Failed to fetch data.", Toast.LENGTH_SHORT).show()
+            {
+                val elapsed = SystemClock.elapsedRealtime() - start
+                val remaining = (minSpinnerMs - elapsed).coerceAtLeast(0)
+                binding.progressBar.postDelayed({
+                    binding.progressBar.visibility = View.GONE
+                    binding.btnFetch.isEnabled = true
+                    Toast.makeText(this, "Failed to fetch data.", Toast.LENGTH_SHORT).show()
+                }, remaining)
             }
-        )
-        requestQueue.add(jsonArrayRequest)
+        ).apply { setShouldCache(false) }
+
+        Volley.newRequestQueue(this).add(request)
     }
 }
